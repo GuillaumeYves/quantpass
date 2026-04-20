@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="QuantPass — quantum-ready password generator & strength analyzer. Secure, client-side password tool with post-quantum attack estimates." />
+    <meta name="theme-color" content="#0d0d0d" />
+    <title>QuantPass — Quantum-Ready Password Generator</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              matrix: {
+                black: "#0d0d0d",
+                dark: "#0a0a0a",
+                green: "#00ff41",
+                "green-dim": "#008f11",
+                "green-glow": "#00ff41",
+                cyan: "#00ffff",
+                white: "#ffffff",
+              },
+            },
+            fontFamily: {
+              mono: ['"Share Tech Mono"', "Consolas", "Monaco", "monospace"],
+              matrix: ['"Share Tech Mono"', "monospace"],
+            },
+            animation: {
+              "fade-in": "fadeIn 0.5s ease-out",
+              "slide-up": "slideUp 0.4s ease-out",
+              flicker: "flicker 0.15s infinite",
+            },
+            keyframes: {
+              fadeIn: {
+                "0%": { opacity: "0" },
+                "100%": { opacity: "1" },
+              },
+              slideUp: {
+                "0%": { opacity: "0", transform: "translateY(20px)" },
+                "100%": { opacity: "1", transform: "translateY(0)" },
+              },
+              flicker: {
+                "0%, 100%": { opacity: "1" },
+                "50%": { opacity: "0.8" },
+              },
+            },
+          },
+        },
+      };
+    </script>
+    <!-- Google Font: Share Tech Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap"
+      rel="stylesheet" />
+    <!-- FontAwesome CDN -->
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+      rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text x='4' y='26' font-size='26'>🔒</text></svg>" />
+  </head>
+  <body class="bg-matrix-black text-matrix-green font-mono min-h-screen">
+    <!-- Matrix Rain Canvas -->
+    <canvas id="matrixCanvas" class="fixed inset-0 z-0 opacity-30"></canvas>
+
+    <!-- Scanline Overlay -->
+    <div class="scanline-overlay"></div>
+
+    <!-- CRT Screen Effect Container -->
+    <div class="crt-screen relative z-10">
+      <main class="max-w-5xl mx-auto px-4 py-6 md:py-8 relative">
+        <!-- Top Bar -->
+        <div class="flex justify-between items-center mb-6 animate-fade-in gap-3">
+          <!-- Terminal Prompt -->
+          <div class="text-matrix-green-dim text-xs md:text-sm hidden sm:block">
+            <span class="text-matrix-green" data-i18n="term.prompt">root@superuser</span>:<span
+              class="text-matrix-cyan">~</span
+            >$ ./quantum --init
+            <span class="animate-flicker">▊</span>
+          </div>
+          <div class="flex items-center gap-3 ml-auto">
+            <button
+              id="toggleRain"
+              class="matrix-button-sm hidden sm:inline-flex"
+              type="button"
+              title="Toggle matrix rain"
+              aria-label="Toggle matrix rain">
+              <i class="fas fa-cloud-rain"></i>
+            </button>
+            <label
+              for="langSwitcher"
+              class="text-matrix-green text-lg"
+              aria-label="Language">
+              <i class="fas fa-globe"></i>
+            </label>
+            <select
+              id="langSwitcher"
+              class="matrix-select bg-matrix-dark border border-matrix-green-dim text-matrix-green rounded px-3 py-1.5 text-sm focus:border-matrix-green outline-none transition-all">
+              <option value="en">English</option>
+              <option value="fr">Français</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Glitch Title -->
+        <header class="mb-8 text-center animate-fade-in">
+          <h1
+            class="glitch"
+            data-i18n="main-title"
+            data-text="QUANTPASS">
+            QUANTPASS
+          </h1>
+        </header>
+
+        <!-- Card Grid: Two cards on top -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          <!-- Generator Card -->
+          <section class="matrix-card animate-slide-up">
+            <div class="card-header">
+              <i class="fas fa-terminal"></i>
+              <span data-i18n="header.build">// BUILD YOUR PASSWORD</span>
+            </div>
+
+            <!-- Attack Context Arrow Selector -->
+            <div class="mb-4">
+              <span class="matrix-label">
+                <i class="fas fa-shield-alt"></i>
+                <span data-i18n="label.attackcontext">> ATTACK CONTEXT:</span>
+              </span>
+              <div class="attack-selector flex items-center gap-2 mt-1">
+                <button
+                  id="prevContext"
+                  class="arrow-btn matrix-button-sm"
+                  type="button"
+                  aria-label="Previous context">
+                  <svg
+                    height="22"
+                    width="22"
+                    viewBox="0 0 28 28"
+                    fill="none"
+                    stroke="#00ff41"
+                    stroke-width="2">
+                    <path d="M18 6l-8 8 8 8" />
+                  </svg>
+                </button>
+                <input type="hidden" id="attackContextValue" value="online" />
+                <span id="attackContextDisplay" class="context-label flex-1 text-center"
+                  >Online (rate-limited)</span
+                >
+                <button
+                  id="nextContext"
+                  class="arrow-btn matrix-button-sm"
+                  type="button"
+                  aria-label="Next context">
+                  <svg
+                    height="22"
+                    width="22"
+                    viewBox="0 0 28 28"
+                    fill="none"
+                    stroke="#00ff41"
+                    stroke-width="2">
+                    <path d="M10 6l8 8-8 8" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Mode: random vs passphrase -->
+            <div class="mb-4">
+              <span class="matrix-label">
+                <i class="fas fa-random"></i>
+                <span data-i18n="label.mode">> MODE:</span>
+              </span>
+              <div class="mode-toggle flex gap-2 mt-1">
+                <button
+                  type="button"
+                  class="mode-btn matrix-button-sm flex-1 active"
+                  data-mode="random">
+                  <i class="fas fa-dice"></i>
+                  <span data-i18n="mode.random">RANDOM</span>
+                </button>
+                <button
+                  type="button"
+                  class="mode-btn matrix-button-sm flex-1"
+                  data-mode="passphrase">
+                  <i class="fas fa-book"></i>
+                  <span data-i18n="mode.passphrase">PASSPHRASE</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Length (random mode) -->
+            <div id="randomOptions">
+              <label class="block mb-4">
+                <span class="matrix-label">
+                  <i class="fas fa-arrows-alt-h"></i>
+                  <span data-i18n="label.length">> LENGTH:</span>
+                  <span id="lengthValue" class="text-matrix-cyan ml-2">16</span>
+                </span>
+                <div class="flex items-center gap-3 mt-1">
+                  <input
+                    type="range"
+                    id="lengthRange"
+                    min="8"
+                    max="64"
+                    value="16"
+                    class="matrix-range flex-1" />
+                  <input
+                    type="number"
+                    id="length"
+                    min="8"
+                    max="64"
+                    value="16"
+                    class="matrix-input w-20" />
+                </div>
+              </label>
+
+              <!-- Character Options -->
+              <div class="space-y-1 mb-5">
+                <label class="matrix-checkbox">
+                  <input type="checkbox" id="useLower" checked />
+                  <i class="fas fa-font"></i>
+                  <span data-i18n="label.lowercase">[a-z] LOWERCASE</span>
+                </label>
+                <label class="matrix-checkbox">
+                  <input type="checkbox" id="useUpper" checked />
+                  <i class="fas fa-heading"></i>
+                  <span data-i18n="label.uppercase">[A-Z] UPPERCASE</span>
+                </label>
+                <label class="matrix-checkbox">
+                  <input type="checkbox" id="useNumbers" checked />
+                  <i class="fas fa-hashtag"></i>
+                  <span data-i18n="label.numbers">[0-9] NUMBERS</span>
+                </label>
+                <label class="matrix-checkbox">
+                  <input type="checkbox" id="useSymbols" checked />
+                  <i class="fas fa-at"></i>
+                  <span data-i18n="label.symbols">[!@#] SYMBOLS</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Passphrase options -->
+            <div id="passphraseOptions" class="hidden">
+              <label class="block mb-5">
+                <span class="matrix-label">
+                  <i class="fas fa-list-ol"></i>
+                  <span data-i18n="label.words">> WORDS:</span>
+                  <span id="wordsValue" class="text-matrix-cyan ml-2">6</span>
+                </span>
+                <div class="flex items-center gap-3 mt-1">
+                  <input
+                    type="range"
+                    id="wordsRange"
+                    min="3"
+                    max="12"
+                    value="6"
+                    class="matrix-range flex-1" />
+                  <input
+                    type="number"
+                    id="wordsCount"
+                    min="3"
+                    max="12"
+                    value="6"
+                    class="matrix-input w-20" />
+                </div>
+              </label>
+            </div>
+
+            <!-- Generate Button -->
+            <button id="generateBtn" class="matrix-button w-full" type="button">
+              <i class="fas fa-bolt"></i>
+              <span id="generateBtnLabel" data-i18n="btn.generate">EXECUTE: GENERATE PASSWORD</span>
+            </button>
+
+            <!-- Output Section -->
+            <section id="outputSection" class="mt-6 hidden animate-fade-in">
+              <div class="flex items-center gap-2">
+                <input
+                  type="password"
+                  id="password"
+                  readonly
+                  class="matrix-input flex-1 text-base md:text-lg tracking-widest text-matrix-cyan" />
+                <button
+                  id="toggleVisibility"
+                  title="Show/hide password"
+                  aria-label="Show/hide password"
+                  class="matrix-button-sm">
+                  <i class="fas fa-eye"></i>
+                </button>
+                <button
+                  id="copyBtn"
+                  title="Copy to clipboard"
+                  aria-label="Copy to clipboard"
+                  class="matrix-button-sm">
+                  <i class="fas fa-copy"></i>
+                </button>
+              </div>
+              <p id="strengthLabel" class="mt-3 font-semibold text-sm"></p>
+              <div class="strength-bar mt-2">
+                <div id="bar-inner" class="strength-bar-inner"></div>
+              </div>
+            </section>
+
+            <!-- Tip -->
+            <p
+              id="tip"
+              class="mt-4 text-sm text-matrix-green-dim min-h-[1.5rem]"></p>
+          </section>
+
+          <!-- Nerd Card -->
+          <section
+            class="matrix-card animate-slide-up"
+            style="animation-delay: 0.1s">
+            <div class="card-header">
+              <i class="fas fa-microchip"></i>
+              <span data-i18n="header.nerds">// STATS FOR NERDS</span>
+            </div>
+
+            <div id="nerdContent" class="hidden animate-fade-in">
+              <ul class="space-y-3 mb-5">
+                <li class="matrix-stat">
+                  <i class="fas fa-bolt text-yellow-400"></i>
+                  <span data-i18n="label.entropy">ENTROPY:</span>
+                  <span id="nerd-entropy" class="text-matrix-cyan"></span>
+                  <span data-i18n="bits">bits</span>
+                </li>
+                <li class="matrix-stat">
+                  <i class="fas fa-dice text-purple-400"></i>
+                  <span data-i18n="label.combos">COMBINATIONS:</span>
+                  <span id="nerd-combos" class="text-matrix-cyan"></span>
+                </li>
+                <li class="matrix-stat">
+                  <i class="fas fa-key text-matrix-green"></i>
+                  <span data-i18n="label.charset">CHARSET SIZE:</span>
+                  <span id="nerd-charset" class="text-matrix-cyan"></span>
+                </li>
+                <li class="matrix-stat">
+                  <i class="fas fa-code text-matrix-green-dim"></i>
+                  <span data-i18n="label.example">PREVIEW:</span>
+                  <code id="nerd-example" class="matrix-code"></code>
+                </li>
+              </ul>
+
+              <div class="overflow-x-auto">
+                <table class="matrix-table w-full text-sm">
+                  <thead>
+                    <tr>
+                      <th>
+                        <i class="fas fa-user-ninja mr-1"></i>
+                        <span data-i18n="th.attacker">ATTACKER</span>
+                      </th>
+                      <th>
+                        <i class="fas fa-tachometer-alt mr-1"></i>
+                        <span data-i18n="th.guesses">RATE</span>
+                      </th>
+                      <th>
+                        <i class="fas fa-clock mr-1"></i>
+                        <span data-i18n="th.timecrack">TIME</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody id="crackTable"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div
+              id="nerdEmpty"
+              class="text-matrix-green-dim italic mt-4 flex items-center gap-2">
+              <span class="animate-flicker">></span>
+              <span data-i18n="nerdempty">> Awaiting password generation...</span>
+            </div>
+          </section>
+        </div>
+
+        <!-- Educational Quantum Card (Full Width) -->
+        <section
+          class="matrix-card animate-slide-up"
+          style="animation-delay: 0.2s">
+          <div class="card-header text-lg md:text-xl">
+            <i class="fas fa-atom animate-pulse"></i>
+            <span data-i18n="header.quantum"
+              >// HARD TRUTH: QUANTUM COMPUTERS & CYBERSECURITY</span
+            >
+          </div>
+
+          <div class="grid md:grid-cols-3 gap-6">
+            <!-- Column 1: Current State -->
+            <div class="matrix-card-inner">
+              <h3 class="matrix-subheader">
+                <i class="fas fa-map-marker-alt"></i>
+                <span data-i18n="quantum.currentstate">WHERE_WE_ARE</span>
+              </h3>
+              <ul class="space-y-3 text-sm">
+                <li class="flex gap-2">
+                  <span class="text-matrix-green">>></span>
+                  <span data-i18n="quantum.nisq" class="text-matrix-green-dim">
+                    Quantum computers exist, but current NISQ machines remain noisy. They cannot yet break real-world encryption.
+                  </span>
+                </li>
+                <li class="mt-2">
+                  <a
+                    href="https://en.wikipedia.org/wiki/Noisy_intermediate-scale_quantum_era"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="matrix-link">
+                    <i class="fas fa-external-link-alt"></i>
+                    <span data-i18n="link.nisq">Wikipedia: NISQ Era</span>
+                  </a>
+                </li>
+                <li class="flex gap-2 mt-3">
+                  <span class="text-matrix-green">>></span>
+                  <span
+                    data-i18n="quantum.projection"
+                    class="text-matrix-green-dim">
+                    Expert consensus: cryptographically relevant quantum computers are 5–15+ years away (post-2030).
+                  </span>
+                </li>
+                <li class="mt-2">
+                  <a
+                    href="https://globalriskinstitute.org/publication/2024-quantum-threat-timeline-report/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="matrix-link">
+                    <i class="fas fa-external-link-alt"></i>
+                    <span data-i18n="link.gri">Global Risk Institute timeline</span>
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Column 2: Why It Matters -->
+            <div class="matrix-card-inner">
+              <h3 class="matrix-subheader">
+                <i class="fas fa-exclamation-triangle"></i>
+                <span data-i18n="quantum.whycare">WHY_IT_MATTERS</span>
+              </h3>
+              <ul class="space-y-3 text-sm">
+                <li class="flex gap-2">
+                  <span class="text-matrix-green">>></span>
+                  <div>
+                    <span class="text-matrix-green" data-i18n="quantum.harvestlabel"
+                      >HARVEST_NOW_DECRYPT_LATER:</span
+                    >
+                    <span
+                      data-i18n="quantum.harvest"
+                      class="text-matrix-green-dim ml-1">
+                      Adversaries capture encrypted data today, decrypt when quantum arrives.
+                    </span>
+                  </div>
+                </li>
+                <li class="mt-2">
+                  <a
+                    href="https://en.wikipedia.org/wiki/Harvest_now,_decrypt_later"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="matrix-link">
+                    <i class="fas fa-external-link-alt"></i>
+                    <span data-i18n="link.hndl">Wikipedia: HNDL</span>
+                  </a>
+                </li>
+                <li class="flex gap-2 mt-3">
+                  <span class="text-matrix-green">>></span>
+                  <div>
+                    <span class="text-matrix-green" data-i18n="quantum.pqclabel"
+                      >PQC_STANDARDS:</span
+                    >
+                    <span data-i18n="quantum.pqc" class="text-matrix-green-dim ml-1">
+                      NIST has finalized post-quantum cryptography standards. Migration planning should begin now.
+                    </span>
+                  </div>
+                </li>
+                <li class="mt-2">
+                  <a
+                    href="https://csrc.nist.gov/projects/post-quantum-cryptography"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="matrix-link">
+                    <i class="fas fa-external-link-alt"></i>
+                    <span data-i18n="link.nist">NIST PQC Project</span>
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Column 3: What To Do -->
+            <div class="matrix-card-inner">
+              <h3 class="matrix-subheader">
+                <i class="fas fa-tasks"></i>
+                <span data-i18n="quantum.prep">ACTION_REQUIRED</span>
+              </h3>
+              <ul class="space-y-3 text-sm">
+                <li class="flex gap-2">
+                  <span class="text-matrix-green">>></span>
+                  <span
+                    data-i18n="quantum.timeline"
+                    class="text-matrix-green-dim">
+                    Not an emergency, but the window is shrinking. Identify crypto dependencies by 2028–2030; complete PQC migration by 2035.
+                  </span>
+                </li>
+                <li class="mt-2">
+                  <a
+                    href="https://www.ncsc.gov.uk/whitepaper/next-steps-preparing-for-post-quantum-cryptography"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="matrix-link">
+                    <i class="fas fa-external-link-alt"></i>
+                    <span data-i18n="link.ncsc">NCSC Guidance</span>
+                  </a>
+                </li>
+                <li class="flex gap-2 mt-3">
+                  <span class="text-matrix-green">>></span>
+                  <span
+                    data-i18n="quantum.takeaway"
+                    class="text-matrix-green-dim">
+                    Start now: inventory sensitive data, plan algorithm transitions, build "crypto agility" into systems.
+                  </span>
+                </li>
+                <li class="mt-2">
+                  <a
+                    href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="matrix-link">
+                    <i class="fas fa-external-link-alt"></i>
+                    <span data-i18n="link.owasp">OWASP Password Cheat Sheet</span>
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- Footer Note -->
+        <div
+          class="mt-6 pt-4 border-t border-matrix-green-dim text-xs md:text-sm text-matrix-green-dim flex items-start gap-2">
+          <span class="text-matrix-green">[INFO]</span>
+          <span data-i18n="footer.disclaimer">
+            This tool measures password entropy only and is meant for educational purposes.
+          </span>
+        </div>
+
+        <!-- Footer -->
+        <footer
+          class="flex justify-center items-center mt-6 pt-6 border-t border-matrix-green-dim animate-fade-in">
+          <span class="text-matrix-green-dim text-sm flex items-center gap-2">
+            <i class="fab fa-github text-lg"></i>
+            <span data-i18n="footer.opensource">Created by</span>
+            <a
+              href="https://github.com/GuillaumeYves"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="matrix-link font-medium">
+              Guillaume YVES
+            </a>
+          </span>
+        </footer>
+      </main>
+    </div>
+
+    <!-- Copy toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="matrix.js"></script>
+    <script src="wordlist.js"></script>
+    <script src="i18n.js"></script>
+    <script src="password.js"></script>
+  </body>
+</html>
